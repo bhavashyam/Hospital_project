@@ -15,20 +15,63 @@ app.get("/", (req, res) => {
     res.sendFile(__dirname + "/index.html");
 });
 
-/* ---------------- DATABASE CONNECTION ---------------- */
+/* ---------------- DATABASE CONNECTION (AIVEN + LOCAL) ---------------- */
 
-const db = mysql.createConnection({
-    host: process.env.DB_HOST || "localhost",
-    user: process.env.DB_USER || "root",
-    password: process.env.DB_PASSWORD || "root123",
-    database: process.env.DB_NAME || "hospital",
-    port: process.env.DB_PORT || 3306
-});
-db.connect((err) => {
+function buildDbConfig() {
+    const isRemote =
+        Boolean(process.env.DATABASE_URL) ||
+        (Boolean(process.env.DB_HOST) && process.env.DB_HOST !== "localhost" && process.env.DB_HOST !== "127.0.0.1") ||
+        process.env.DB_SSL === "true";
+
+    const sslConfig =
+        process.env.DB_SSL === "false"
+            ? undefined
+            : process.env.DB_CA_CERT
+              ? { ca: process.env.DB_CA_CERT.replace(/\\n/g, "\n"), rejectUnauthorized: true }
+              : isRemote
+                ? { rejectUnauthorized: false }
+                : undefined;
+
+    if (process.env.DATABASE_URL) {
+        const url = new URL(process.env.DATABASE_URL);
+        return {
+            host: url.hostname,
+            port: Number(url.port) || 3306,
+            user: decodeURIComponent(url.username),
+            password: decodeURIComponent(url.password),
+            database: url.pathname.replace(/^\//, "") || "defaultdb",
+            ...(sslConfig ? { ssl: sslConfig } : {}),
+            waitForConnections: true,
+            connectionLimit: 10,
+            queueLimit: 0,
+            enableKeepAlive: true,
+            keepAliveInitialDelay: 0
+        };
+    }
+
+    return {
+        host: process.env.DB_HOST || "localhost",
+        user: process.env.DB_USER || "root",
+        password: process.env.DB_PASSWORD || "root123",
+        database: process.env.DB_NAME || "hospital",
+        port: Number(process.env.DB_PORT) || 3306,
+        ...(sslConfig ? { ssl: sslConfig } : {}),
+        waitForConnections: true,
+        connectionLimit: 10,
+        queueLimit: 0,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 0
+    };
+}
+
+const db = mysql.createPool(buildDbConfig());
+
+db.getConnection((err, connection) => {
     if (err) {
-        console.log("❌ DB Error:", err);
+        console.log("❌ DB Error:", err.message);
     } else {
         console.log("✅ MySQL Connected");
+        connection.release();
         initDB();
     }
 });
@@ -111,16 +154,28 @@ function initDB() {
     (40, 'Dr. Chetan Bhagat', 'Neurology', 'chetan.b@hospital.com', '09:00:00', '13:00:00', '140');
     `;
 
-    db.query(createDoctor, () => {
-        db.query(createPatient, () => {
-            db.query(createAppointment, () => {
-                db.query(seedDoctors, () => {
+    db.query(createDoctor, (err) => {
+        if (err) return console.log("❌ Doctor Table Error:", err.message);
+        db.query(createPatient, (err2) => {
+            if (err2) return console.log("❌ Patient Table Error:", err2.message);
+            db.query(createAppointment, (err3) => {
+                if (err3) return console.log("❌ Appointment Table Error:", err3.message);
+                db.query(seedDoctors, (err4) => {
+                    if (err4) return console.log("❌ Seed Doctors Error:", err4.message);
                     console.log("✅ 40 Doctors Seeded Successfully!");
                 });
             });
         });
     });
 }
+
+// HEALTH CHECK (for Render)
+app.get("/health", (req, res) => {
+    db.query("SELECT 1", (err) => {
+        if (err) return res.status(500).json({ status: "error", error: err.message });
+        res.json({ status: "ok" });
+    });
+});
 
 /* ---------------- ADMIN AUTH MIDDLEWARE ---------------- */
 // Password: 123456 — required for Add Doctor, Delete Patient
@@ -140,7 +195,7 @@ app.get("/doctors", (req, res) => {
     db.query("SELECT * FROM Doctor", (err, result) => {
         if (err) {
             console.log(err);
-            res.send(err);
+            res.status(500).json({ error: err.message });
         } else {
             res.json(result);
         }
@@ -164,7 +219,7 @@ app.post("/addDoctor", adminAuth, (req, res) => {
         (err) => {
             if (err) {
                 console.log(err);
-                res.send(err);
+                res.status(500).send(err.message);
             } else {
                 res.send("Doctor Added Successfully");
             }
@@ -182,7 +237,7 @@ app.get("/checkAvailability", (req, res) => {
         "SELECT COUNT(*) AS count FROM Appointment_Details WHERE doctor_id = ? AND appointment_date = ?",
         [doctor_id, date],
         (err, result) => {
-            if (err) return res.send(err);
+            if (err) return res.status(500).json({ error: err.message });
             const available = result[0].count === 0;
             res.json({ available, appointments_on_date: result[0].count });
         }
@@ -196,7 +251,7 @@ app.get("/patients", (req, res) => {
     db.query("SELECT * FROM Patient", (err, result) => {
         if (err) {
             console.log(err);
-            res.send(err);
+            res.status(500).json({ error: err.message });
         } else {
             res.json(result);
         }
@@ -210,7 +265,7 @@ app.get("/searchPatient", (req, res) => {
         "SELECT * FROM Patient WHERE name LIKE ? OR disease LIKE ?",
         [keyword, keyword],
         (err, result) => {
-            if (err) return res.send(err);
+            if (err) return res.status(500).json({ error: err.message });
             res.json(result);
         }
     );
@@ -224,7 +279,7 @@ app.delete("/deletePatient/:id", adminAuth, (req, res) => {
         (err) => {
             if (err) {
                 console.log(err);
-                res.send(err);
+                res.status(500).send(err.message);
             } else {
                 res.send("Patient Deleted Successfully");
             }
@@ -254,7 +309,7 @@ app.get("/appointments", (req, res) => {
         (err, result) => {
             if (err) {
                 console.log(err);
-                res.send(err);
+                res.status(500).json({ error: err.message });
             } else {
                 res.json(result);
             }
@@ -288,7 +343,7 @@ app.post("/bookAppointment", (req, res) => {
 
             if (err) {
                 console.log(err);
-                res.send(err);
+                res.status(500).send(err.message);
                 return;
             }
 
@@ -304,7 +359,7 @@ app.post("/bookAppointment", (req, res) => {
                 (err2) => {
                     if (err2) {
                         console.log(err2);
-                        res.send(err2);
+                        res.status(500).send(err2.message);
                     } else {
                         res.send("✅ Appointment Booked Successfully");
                     }
@@ -322,7 +377,7 @@ app.delete("/deleteAppointment/:id", (req, res) => {
         (err) => {
             if (err) {
                 console.log(err);
-                res.send(err);
+                res.status(500).send(err.message);
             } else {
                 res.send("Appointment Cancelled");
             }
@@ -339,7 +394,7 @@ app.get("/stats", (req, res) => {
             (SELECT COUNT(*) FROM Appointment_Details) AS total_appointments,
             (SELECT IFNULL(SUM(bill_amount),0) FROM Appointment_Details) AS total_revenue`,
         (err, result) => {
-            if (err) return res.send(err);
+            if (err) return res.status(500).json({ error: err.message });
             res.json(result[0]);
         }
     );
