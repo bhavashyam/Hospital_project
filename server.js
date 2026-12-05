@@ -77,8 +77,8 @@ db.getConnection((err, connection) => {
 });
 
 function initDB() {
-    const createDoctor = `
-    CREATE TABLE IF NOT EXISTS Doctor (
+    const createdoctor = `
+    CREATE TABLE IF NOT EXISTS doctor (
         doctor_id INT AUTO_INCREMENT PRIMARY KEY,
         name VARCHAR(100) NOT NULL,
         specialization VARCHAR(100) NOT NULL,
@@ -88,8 +88,8 @@ function initDB() {
         room_no VARCHAR(20)
     )`;
 
-    const createPatient = `
-    CREATE TABLE IF NOT EXISTS Patient (
+    const createpatient = `
+    CREATE TABLE IF NOT EXISTS patient (
         patient_id INT AUTO_INCREMENT PRIMARY KEY,
         name VARCHAR(100) NOT NULL,
         gender VARCHAR(10),
@@ -100,18 +100,18 @@ function initDB() {
     )`;
 
     const createAppointment = `
-    CREATE TABLE IF NOT EXISTS Appointment_Details (
+    CREATE TABLE IF NOT EXISTS appointment_details (
         appointment_id INT AUTO_INCREMENT PRIMARY KEY,
         patient_id INT NOT NULL,
         doctor_id INT NOT NULL,
         appointment_date DATE,
         bill_amount DECIMAL(10,2),
-        FOREIGN KEY (patient_id) REFERENCES Patient(patient_id) ON DELETE CASCADE,
-        FOREIGN KEY (doctor_id) REFERENCES Doctor(doctor_id) ON DELETE CASCADE
+        FOREIGN KEY (patient_id) REFERENCES patient(patient_id) ON DELETE CASCADE,
+        FOREIGN KEY (doctor_id) REFERENCES doctor(doctor_id) ON DELETE CASCADE
     )`;
 
-    const seedDoctors = `
-    INSERT IGNORE INTO Doctor (doctor_id, name, specialization, email, availability_from, availability_to, room_no) VALUES
+    const seeddoctors = `
+    INSERT IGNORE INTO doctor (doctor_id, name, specialization, email, availability_from, availability_to, room_no) VALUES
     (1, 'Dr. Arjun Mehta', 'Cardiology', 'arjun@hospital.com', '09:00:00', '13:00:00', '101'),
     (2, 'Dr. Priya Sharma', 'Dermatology', 'priya@hospital.com', '10:00:00', '14:00:00', '102'),
     (3, 'Dr. Rahul Verma', 'Neurology', 'rahul@hospital.com', '11:00:00', '15:00:00', '103'),
@@ -154,15 +154,15 @@ function initDB() {
     (40, 'Dr. Chetan Bhagat', 'Neurology', 'chetan.b@hospital.com', '09:00:00', '13:00:00', '140');
     `;
 
-    db.query(createDoctor, (err) => {
-        if (err) return console.log("❌ Doctor Table Error:", err.message);
-        db.query(createPatient, (err2) => {
-            if (err2) return console.log("❌ Patient Table Error:", err2.message);
+    db.query(createdoctor, (err) => {
+        if (err) return console.log("❌ doctor Table Error:", err.message);
+        db.query(createpatient, (err2) => {
+            if (err2) return console.log("❌ patient Table Error:", err2.message);
             db.query(createAppointment, (err3) => {
                 if (err3) return console.log("❌ Appointment Table Error:", err3.message);
-                db.query(seedDoctors, (err4) => {
-                    if (err4) return console.log("❌ Seed Doctors Error:", err4.message);
-                    console.log("✅ 40 Doctors Seeded Successfully!");
+                db.query(seeddoctors, (err4) => {
+                    if (err4) return console.log("❌ Seed doctors Error:", err4.message);
+                    console.log("✅ 40 doctors Seeded Successfully!");
                 });
             });
         });
@@ -178,7 +178,7 @@ app.get("/health", (req, res) => {
 });
 
 /* ---------------- ADMIN AUTH MIDDLEWARE ---------------- */
-// Password: 123456 — required for Add Doctor, Delete Patient
+// Password: 123456 — required for Add doctor, Delete patient
 function adminAuth(req, res, next) {
     const password = req.headers["x-admin-password"];
     if (password === "123456") {
@@ -188,11 +188,11 @@ function adminAuth(req, res, next) {
     }
 }
 
-/* ---------------- DOCTOR APIs ---------------- */
+/* ---------------- doctor APIs ---------------- */
 
-// GET ALL DOCTORS
+// GET ALL doctorS
 app.get("/doctors", (req, res) => {
-    db.query("SELECT * FROM Doctor", (err, result) => {
+    db.query("SELECT * FROM doctor", (err, result) => {
         if (err) {
             console.log(err);
             res.status(500).json({ error: err.message });
@@ -202,8 +202,8 @@ app.get("/doctors", (req, res) => {
     });
 });
 
-// ADD DOCTOR — requires admin password header
-app.post("/addDoctor", adminAuth, (req, res) => {
+// ADD doctor — requires admin password header
+app.post("/adddoctor", adminAuth, (req, res) => {
     const {
         name,
         specialization,
@@ -214,27 +214,27 @@ app.post("/addDoctor", adminAuth, (req, res) => {
     } = req.body;
 
     db.query(
-        "INSERT INTO Doctor (name, specialization, email, availability_from, availability_to, room_no) VALUES (?,?,?,?,?,?)",
+        "INSERT INTO doctor (name, specialization, email, availability_from, availability_to, room_no) VALUES (?,?,?,?,?,?)",
         [name, specialization, email, availability_from, availability_to, room_no],
         (err) => {
             if (err) {
                 console.log(err);
                 res.status(500).send(err.message);
             } else {
-                res.send("Doctor Added Successfully");
+                res.send("doctor Added Successfully");
             }
         }
     );
 });
 
-// CHECK DOCTOR AVAILABILITY on a given date
+// CHECK doctor AVAILABILITY on a given date
 app.get("/checkAvailability", (req, res) => {
     const { doctor_id, date } = req.query;
     if (!doctor_id || !date) {
         return res.status(400).json({ error: "doctor_id and date are required" });
     }
     db.query(
-        "SELECT COUNT(*) AS count FROM Appointment_Details WHERE doctor_id = ? AND appointment_date = ?",
+        "SELECT COUNT(*) AS count FROM appointment_details WHERE doctor_id = ? AND appointment_date = ?",
         [doctor_id, date],
         (err, result) => {
             if (err) return res.status(500).json({ error: err.message });
@@ -244,11 +244,11 @@ app.get("/checkAvailability", (req, res) => {
     );
 });
 
-/* ---------------- PATIENT APIs ---------------- */
+/* ---------------- patient APIs ---------------- */
 
-// GET ALL PATIENTS
+// GET ALL patientS
 app.get("/patients", (req, res) => {
-    db.query("SELECT * FROM Patient", (err, result) => {
+    db.query("SELECT * FROM patient", (err, result) => {
         if (err) {
             console.log(err);
             res.status(500).json({ error: err.message });
@@ -258,11 +258,11 @@ app.get("/patients", (req, res) => {
     });
 });
 
-// SEARCH PATIENTS by name or disease
-app.get("/searchPatient", (req, res) => {
+// SEARCH patientS by name or disease
+app.get("/searchpatient", (req, res) => {
     const keyword = "%" + (req.query.q || "") + "%";
     db.query(
-        "SELECT * FROM Patient WHERE name LIKE ? OR disease LIKE ?",
+        "SELECT * FROM patient WHERE name LIKE ? OR disease LIKE ?",
         [keyword, keyword],
         (err, result) => {
             if (err) return res.status(500).json({ error: err.message });
@@ -271,17 +271,17 @@ app.get("/searchPatient", (req, res) => {
     );
 });
 
-// DELETE PATIENT — requires admin password header
-app.delete("/deletePatient/:id", adminAuth, (req, res) => {
+// DELETE patient — requires admin password header
+app.delete("/deletepatient/:id", adminAuth, (req, res) => {
     db.query(
-        "DELETE FROM Patient WHERE patient_id = ?",
+        "DELETE FROM patient WHERE patient_id = ?",
         [req.params.id],
         (err) => {
             if (err) {
                 console.log(err);
                 res.status(500).send(err.message);
             } else {
-                res.send("Patient Deleted Successfully");
+                res.send("patient Deleted Successfully");
             }
         }
     );
@@ -302,9 +302,9 @@ app.get("/appointments", (req, res) => {
             d.doctor_id,
             d.name      AS doctor_name,
             d.specialization
-         FROM Appointment_Details a
-         JOIN Patient p ON a.patient_id = p.patient_id
-         JOIN Doctor  d ON a.doctor_id  = d.doctor_id
+         FROM appointment_details a
+         JOIN patient p ON a.patient_id = p.patient_id
+         JOIN doctor  d ON a.doctor_id  = d.doctor_id
          ORDER BY a.appointment_date DESC`,
         (err, result) => {
             if (err) {
@@ -332,9 +332,9 @@ app.post("/bookAppointment", (req, res) => {
         bill
     } = req.body;
 
-    // STEP 1: Insert Patient
+    // STEP 1: Insert patient
     const patientSql =
-        "INSERT INTO Patient (name, gender, age, disease, join_date, blood_group) VALUES (?,?,?,?,CURDATE(),?)";
+        "INSERT INTO patient (name, gender, age, disease, join_date, blood_group) VALUES (?,?,?,?,CURDATE(),?)";
 
     db.query(
         patientSql,
@@ -351,7 +351,7 @@ app.post("/bookAppointment", (req, res) => {
 
             // STEP 2: Insert Appointment
             const appointmentSql =
-                "INSERT INTO Appointment_Details (patient_id, doctor_id, appointment_date, bill_amount) VALUES (?,?,?,?)";
+                "INSERT INTO appointment_details (patient_id, doctor_id, appointment_date, bill_amount) VALUES (?,?,?,?)";
 
             db.query(
                 appointmentSql,
@@ -372,7 +372,7 @@ app.post("/bookAppointment", (req, res) => {
 /* ---------------- CANCEL APPOINTMENT ---------------- */
 app.delete("/deleteAppointment/:id", (req, res) => {
     db.query(
-        "DELETE FROM Appointment_Details WHERE appointment_id = ?",
+        "DELETE FROM appointment_details WHERE appointment_id = ?",
         [req.params.id],
         (err) => {
             if (err) {
@@ -389,10 +389,10 @@ app.delete("/deleteAppointment/:id", (req, res) => {
 app.get("/stats", (req, res) => {
     db.query(
         `SELECT
-            (SELECT COUNT(*) FROM Doctor) AS total_doctors,
-            (SELECT COUNT(*) FROM Patient) AS total_patients,
-            (SELECT COUNT(*) FROM Appointment_Details) AS total_appointments,
-            (SELECT IFNULL(SUM(bill_amount),0) FROM Appointment_Details) AS total_revenue`,
+            (SELECT COUNT(*) FROM doctor) AS total_doctors,
+            (SELECT COUNT(*) FROM patient) AS total_patients,
+            (SELECT COUNT(*) FROM appointment_details) AS total_appointments,
+            (SELECT IFNULL(SUM(bill_amount),0) FROM appointment_details) AS total_revenue`,
         (err, result) => {
             if (err) return res.status(500).json({ error: err.message });
             res.json(result[0]);
